@@ -4,24 +4,33 @@ import { validPropsMap } from "../validPropsMap.js";
 import { validNames } from "../validNames.js";
 import { fetchSemanticFigmaComponents } from "./featch.js";
 
-async function injectVariants({ token, fileKey }) {
+async function injectVariants({ token, fileKey, res }) {
   if (!token || !fileKey) {
     console.error("Missing Figma token or file key");
+    res?.status(400).send("Missing Figma token or file key");
     return;
   }
 
-  const fetchedData = await fetchSemanticFigmaComponents({ token, fileKey });
-  if (!Array.isArray(fetchedData)) {
-    console.error("Invalid fetched data format");
-    return;
-  }
+  try {
+    const fetchedData = await fetchSemanticFigmaComponents({ token, fileKey });
+    if (!Array.isArray(fetchedData)) {
+      console.error("Invalid fetched data format");
+      res?.status(500).send("Invalid fetched data format");
+      return;
+    }
 
-  const { componentNamesArray, variantNamesArray } =
-    getUniqueNames(fetchedData);
-  generateFiles(componentNamesArray);
-  injectVariantsIntoJSX(componentNamesArray, variantNamesArray, fetchedData);
+    const { componentNamesArray, variantNamesArray } =
+      getUniqueNames(fetchedData);
+    generateFiles(componentNamesArray);
+    injectVariantsIntoJSX(componentNamesArray, variantNamesArray, fetchedData);
+
+    // Send response after all files are written
+    res?.status(200).send("✅ Components and variants injected successfully");
+  } catch (error) {
+    console.error(" Injection error:", error.stack || error.message || error);
+    res?.status(500).send("Failed to inject components");
+  }
 }
-
 ///////////////////////////////////////////////////////////////////////////////////////////////
 
 function getUniqueNames(fetchedData) {
@@ -94,10 +103,7 @@ function injectVariantsIntoJSX(
 
     const variantKey = `${name}${type.charAt(0).toUpperCase() + type.slice(1)}`;
     if (!uniqueVariantNames.includes(variantKey)) continue;
-
-    const cssClassName = `${
-      name.charAt(0).toLowerCase() + name.slice(1)
-    }${type}`;
+    const cssClassName = variantKey;
     const hasChildren = !!buttonText || !!icon;
     const filteredProps = filterValidProps(name, semantic);
 
@@ -152,7 +158,7 @@ export default Message;
       exportLines.push(`export { default as ${name} } from "./${name}";`);
       continue;
     }
-
+    console.log("variants:", variants);
     const variantMapEntries = variants
       .map(
         (v) => `  ${v.variantKey}: {
@@ -171,11 +177,11 @@ import React from "react";
 import { ${name} as ${importAlias} } from "antd";
 import styles from "./${name}.module.css";
 
-const variantMap = {
+ const variantMap = {
 ${variantMapEntries}
 };
 
-export const ${name} = ({ variant = "${variants[0].variantKey}", children, title, ...props }) => {
+  export const ${name} = ({ variant = "${variants[0].variantKey}", children, title, ...props }) => {
   const config = variantMap[variant] || variantMap["${variants[0].variantKey}"];
   const { props: defaultProps, className, fallback, hasChildren } = config;
 
@@ -189,6 +195,8 @@ export const ${name} = ({ variant = "${variants[0].variantKey}", children, title
     </${importAlias}>
   );
 };
+export { variantMap };
+
 `;
 
     fs.writeFileSync(jsxPath, jsxContent);
@@ -196,7 +204,9 @@ export const ${name} = ({ variant = "${variants[0].variantKey}", children, title
       cssPath,
       Array.from(cssContentMap[name] || []).join("\n\n")
     );
-    exportLines.push(`export { ${name} } from "./${name}";`);
+    exportLines.push(
+      `export { ${name}, variantMap as ${name}VariantMap } from "./${name}";`
+    );
   }
 
   fs.writeFileSync(indexPath, exportLines.join("\n") + "\n");

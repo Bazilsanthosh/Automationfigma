@@ -24,7 +24,6 @@ const validPropsMap = {
     "ghost",
     "loading",
     "disabled",
-    "icon",
     "block",
     "href",
     "target",

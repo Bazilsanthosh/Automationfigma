@@ -15,5 +15,5 @@ app.use("/inject-variants", injectRoute);
 
 // Server start
 app.listen(PORT, () => {
-  console.log(`🚀 Backend running at http://localhost:${PORT}`);
+  console.log(` Backend running at http://localhost:${PORT}`);
 });

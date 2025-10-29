@@ -34,7 +34,6 @@ const validNames = [
   "TreeSelect",
   "Upload",
   "Avatar",
-  "Badge",
   "Calendar",
   "Card",
   "Carousel",
